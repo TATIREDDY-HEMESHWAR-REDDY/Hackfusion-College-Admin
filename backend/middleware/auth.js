@@ -1,15 +1,17 @@
 const jwt = require("jsonwebtoken");
 
+const JWT_SECRET = process.env.JWT_SECRET || "dev-only-secret-change-me";
+
 const authMiddleware = (req, res, next) => {
-  const token = req.header("Authorization");
+  const header = req.header("Authorization") || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : header;
   if (!token) return res.status(401).json({ message: "Access Denied" });
 
   try {
-    const verified = jwt.verify(token, process.env.JWT_SECRET || "default_secret");
-    req.user = verified;
+    req.user = jwt.verify(token, JWT_SECRET);
     next();
   } catch (err) {
-    res.status(400).json({ message: "Invalid Token" });
+    res.status(401).json({ message: "Invalid Token" });
   }
 };
 
@@ -22,4 +24,7 @@ const roleMiddleware = (roles) => {
   };
 };
 
-module.exports = { authMiddleware, roleMiddleware };
+const signToken = (user) =>
+  jwt.sign({ id: String(user._id), role: user.role, name: user.name }, JWT_SECRET, { expiresIn: "8h" });
+
+module.exports = { authMiddleware, roleMiddleware, signToken };

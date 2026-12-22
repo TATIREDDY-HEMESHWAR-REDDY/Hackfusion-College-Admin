@@ -1,42 +1,57 @@
 # HackFusion 2.0: College Admin Platform
 
-## 🎯 Overview
-This project is a College Administration Platform developed during the HackFusion 2.0 hackathon. It is designed to act as a centralized hub for managing college data, integrating various administrative services into a unified interface.
+A MERN platform for college administration, built at the HackFusion 2.0 hackathon. It has JWT login, five roles (SuperAdmin, Admin, Faculty, Staff, Student) with role-based access on every route, and a student elections module.
 
-## 🚀 Key Features
-- **Centralized Dashboard**: A unified frontend for accessing administrative tools.
-- **REST API Subsystem**: Interacts seamlessly with the frontend to deliver dynamic content.
-- **Scalable Database**: Utilizes MongoDB and Mongoose for efficient querying of student and administrative records.
+## Features
 
-## 🛠️ Technology Stack
-- **Frontend**: React.js / Node Environment
-- **Backend**: Node.js, Express.js
-- **Database**: MongoDB (via `mongoose`)
-- **Utilities**: `dotenv` for environment configurations, `cors` for API security, `nodemon` for active development.
+- **Auth**: bcrypt-hashed passwords, JWT (8 h) sent as `Authorization: Bearer <token>`. Self sign-up always creates a Student.
+- **Roles**: SuperAdmin can create Admin, Faculty, Staff and Student accounts; Admin can create Faculty, Staff and Student. Only admins can list users or create and close elections. Only students vote.
+- **Elections**: create with dates and at least two candidates, list (optionally only open ones), view results, close early.
+- **One vote per student per election**: the voter is taken from the token, not the request body, and the vote is a single atomic MongoDB update that only matches if the student isn't already in the voter list. Ten simultaneous requests from one student count as one vote.
+- **Queries**: compound indexes on `{isActive, endDate}` (open elections) and `{role, department}` (user listing), unique email index, and list/detail reads use `.lean()` with field projection so voter lists and password hashes are never loaded.
 
-## 💻 How to Run
+## Run
 
-### Backend Server
-1. Navigate to the `backend` folder (or root if scripts are combined).
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Create a `.env` file with your connection strings (e.g., `MONGO_URI`).
-4. Start the server:
-   ```bash
-   npm run start 
-   # or specific nodemon scripts defined in package.json
-   ```
+Backend (needs MongoDB):
+```bash
+npm install
+cp .env.example .env   # then edit it
+npm run dev
+```
 
-### Frontend Dashboard
-1. Navigate to the `frontend` folder.
-2. Install UI dependencies:
-   ```bash
-   npm install
-   ```
-3. Start the application:
-   ```bash
-   npm start
-   # Typically runs at http://localhost:3000
-   ```
+`.env`:
+```
+MONGO_URI=mongodb://127.0.0.1:27017/college-admin
+JWT_SECRET=change-me
+SUPERADMIN_EMAIL=admin@college.edu
+SUPERADMIN_PASSWORD=change-me-too
+```
+The first SuperAdmin is created from `SUPERADMIN_EMAIL`/`SUPERADMIN_PASSWORD` if none exists.
+
+Frontend:
+```bash
+cd frontend
+npm install
+npm start
+```
+Set `REACT_APP_API_URL` if the API isn't at `http://localhost:5000/api`.
+
+## API
+
+| Method | Path | Who |
+| --- | --- | --- |
+| POST | `/api/auth/register` | anyone (creates a Student) |
+| POST | `/api/auth/login` | anyone |
+| GET | `/api/auth/me` | signed in |
+| GET, POST | `/api/users` | SuperAdmin, Admin |
+| GET | `/api/elections`, `/api/elections/:id` | signed in |
+| POST | `/api/elections` | SuperAdmin, Admin |
+| PATCH | `/api/elections/:id/close` | SuperAdmin, Admin |
+| POST | `/api/elections/:id/vote` | Student |
+
+## Tests
+
+```bash
+npm test
+```
+13 Jest + Supertest tests on an in-memory MongoDB: login and token checks, role permissions, date and candidate validation, one vote per election, concurrent double votes, voting across elections, closed elections, and indexes.
